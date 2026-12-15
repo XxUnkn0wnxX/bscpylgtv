@@ -6,50 +6,60 @@ Library to control webOS based LG TV devices. Enhanced and faster version of
 ## Requirements
 - Python >= 3.8
 
+For this fork's pairing defaults, [install from source](#install-from-source).
+
 ### Install from package
 ```bash
 # Install lite package without calibration functionality
 pip install bscpylgtv
-# Instal full package with calibration functionality (requires numpy package)
-pip install bscpylgtv[with_calibration]
+# Install full package with calibration functionality (requires NumPy)
+pip install "bscpylgtv[with_calibration]"
 ```
 
-### Install from Source
-Run the following command inside this folder:
+### Install from source
+Run one of these commands from the repository root.
+
 ```bash
 # Install lite package without calibration functionality
 pip install --upgrade .
-# Instal full package with calibration functionality (requires numpy package)
-pip install --upgrade .[with_calibration]
+# Install full package with calibration functionality (requires NumPy)
+pip install --upgrade ".[with_calibration]"
 ```
 
 ### Windows binaries
 Portable Windows binaries can be found under [releases](https://github.com/chros73/bscpylgtv/releases), along with [First use](https://github.com/chros73/bscpylgtv/tree/master/docs/guides/first_use.md) guide.
 
-<details>
-<summary>Pairing with your TV</summary>
+## Pair your TV
 
-Turn on your TV and connect it to the same network as your computer. Replace `192.168.1.18` with your TV's IP address and run:
+Turn on the TV and connect it to the same network as your computer. Replace `192.168.1.18` with the TV's IP address.
 
 ```bash
 bscpylgtvcommand 192.168.1.18 get_power_state
 ```
 
-If the TV requests approval, accept the prompt. To request PIN pairing instead, add `-t PIN` and enter the PIN in the terminal when prompted:
+If prompted, approve the connection on the TV. The request may appear as **Test Remote App**. A successful command prints the power state, such as `Active`.
+
+The CLI uses the built-in manifest automatically and saves the pairing key in `.aiopylgtv.sqlite` in the current directory. Keep this file private. After upgrading, try the same command from that directory to reuse your existing key.
+
+### Optional pairing settings
+
+**PIN pairing** — Use `-t PIN` and enter the PIN shown on the TV when the terminal asks for it.
 
 ```bash
 bscpylgtvcommand -t PIN 192.168.1.18 get_power_state
 ```
 
-The client saves the pairing key for later connections. To try a fresh pairing without replacing an existing key file, choose a **new, unused** path with `-p`:
+**One-time pairing test** — Use `-p :memory:` to start without a saved key. The CLI discards the test key on exit and leaves your key file untouched. The TV may still recognize the client and skip the prompt.
 
 ```bash
-bscpylgtvcommand -p "./tv-pairing.sqlite" -t PIN 192.168.1.18 get_power_state
+bscpylgtvcommand -p :memory: 192.168.1.18 get_power_state
 ```
 
-Use the same `-p` path in later commands to reuse that key. The TV may recognize an existing pairing and not show a new prompt; if necessary, remove the relevant pairing on the TV and try again. Keep key files private.
+**Separate key file** — To save the key separately, use `-p` with an unused filename. Reuse the same path on later calls. An absolute path works from any directory.
 
-</details>
+```bash
+bscpylgtvcommand -p "./tv-pairing.sqlite" 192.168.1.18 get_power_state
+```
 
 ## Command compatibility in this fork
 
