@@ -4,6 +4,8 @@ Control an LG webOS TV from the command line or Python. Switch inputs, inspect p
 
 **[Install](#install-from-source)** · **[Pair your TV](#pair-your-tv)** · [Commands](#examples) · [Python](#python-examples) · [Calibration](#calibration) · [Development](#development)
 
+**Replace `192.168.1.18` with your TV’s IP address** in all CLI and Python examples.
+
 <a name="requirements"></a><a name="install-from-source"></a>
 
 ## 🚀 Install from source
@@ -38,7 +40,7 @@ For Windows, download the [upstream portable binaries](https://github.com/chros7
 
 ## 🔗 Pair your TV
 
-Turn on the TV, connect it to the same network as your computer and replace `192.168.1.18` with its IP address.
+Turn on the TV and connect it to the same network as your computer. Use the IP address shown in the TV’s network settings.
 
 ```bash
 bscpylgtvcommand 192.168.1.18 get_power_state
