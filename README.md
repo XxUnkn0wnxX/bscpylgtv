@@ -26,6 +26,31 @@ pip install --upgrade .[with_calibration]
 ### Windows binaries
 Portable Windows binaries can be found under [releases](https://github.com/chros73/bscpylgtv/releases), along with [First use](https://github.com/chros73/bscpylgtv/tree/master/docs/guides/first_use.md) guide.
 
+<details>
+<summary>Pairing with your TV</summary>
+
+Turn on your TV and connect it to the same network as your computer. Replace `192.168.1.18` with your TV's IP address and run:
+
+```bash
+bscpylgtvcommand 192.168.1.18 get_power_state
+```
+
+If the TV requests approval, accept the prompt. To request PIN pairing instead, add `-t PIN` and enter the PIN in the terminal when prompted:
+
+```bash
+bscpylgtvcommand -t PIN 192.168.1.18 get_power_state
+```
+
+The client saves the pairing key for later connections. To try a fresh pairing without replacing an existing key file, choose a **new, unused** path with `-p`:
+
+```bash
+bscpylgtvcommand -p "./tv-pairing.sqlite" -t PIN 192.168.1.18 get_power_state
+```
+
+Use the same `-p` path in later commands to reuse that key. The TV may recognize an existing pairing and not show a new prompt; if necessary, remove the relevant pairing on the TV and try again. Keep key files private.
+
+</details>
+
 ## Command compatibility in this fork
 
 Run `bscpylgtvcommand --list-commands` to see the installed commands and their arguments without connecting to a TV. Calibration commands appear when NumPy is installed.
