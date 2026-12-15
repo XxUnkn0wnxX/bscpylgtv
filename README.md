@@ -1,71 +1,109 @@
-# bscpylgtv
-Library to control webOS based LG TV devices. Enhanced and faster version of
- [aiopylgtv](https://github.com/bendavid/aiopylgtv), it can be installed without calibration functionality,
- optimized for command line usage (it looks for the same `.aiopylgtv.sqlite` key config file).
+# 📺 bscpylgtv
 
-## Requirements
-- Python >= 3.8
+Control an LG webOS TV from the command line or Python. Switch inputs, inspect picture settings, automate presets or calibrate supported displays. This fork of [bscpylgtv](https://github.com/chros73/bscpylgtv) builds on [aiopylgtv](https://github.com/bendavid/aiopylgtv) and keeps its pairing database format.
 
-For this fork's pairing defaults, [install from source](#install-from-source).
+**[Install](#install-from-source)** · **[Pair your TV](#pair-your-tv)** · [Commands](#examples) · [Python](#python-examples) · [Calibration](#calibration) · [Development](#development)
 
-### Install from package
+<a name="requirements"></a><a name="install-from-source"></a>
+
+## 🚀 Install from source
+
+Use **Python 3.8 or later**. To get this fork’s pairing and command changes, run one of these commands from the repository root.
+
+| Edition | Install |
+| --- | --- |
+| Lite · TV controls and settings | `pip install --upgrade .` |
+| Full · adds calibration with NumPy | `pip install --upgrade ".[with_calibration]"` |
+
+<a name="install-from-package"></a><a name="windows-binaries"></a>
+
+<details>
+<summary><strong>Upstream packages and portable Windows builds</strong></summary>
+
+For the upstream release on PyPI, choose the lite or full package.
+
 ```bash
-# Install lite package without calibration functionality
+# Lite
 pip install bscpylgtv
-# Install full package with calibration functionality (requires NumPy)
+
+# Full, with calibration
 pip install "bscpylgtv[with_calibration]"
 ```
 
-### Install from source
-Run one of these commands from the repository root.
+For Windows, download the [upstream portable binaries](https://github.com/chros73/bscpylgtv/releases) and follow the [first-use guide](docs/guides/first_use.md).
 
-```bash
-# Install lite package without calibration functionality
-pip install --upgrade .
-# Install full package with calibration functionality (requires NumPy)
-pip install --upgrade ".[with_calibration]"
-```
+</details>
 
-### Windows binaries
-Portable Windows binaries can be found under [releases](https://github.com/chros73/bscpylgtv/releases), along with [First use](https://github.com/chros73/bscpylgtv/tree/master/docs/guides/first_use.md) guide.
+<a name="pair-your-tv"></a>
 
-## Pair your TV
+## 🔗 Pair your TV
 
-Turn on the TV and connect it to the same network as your computer. Replace `192.168.1.18` with the TV's IP address.
+Turn on the TV, connect it to the same network as your computer and replace `192.168.1.18` with its IP address.
 
 ```bash
 bscpylgtvcommand 192.168.1.18 get_power_state
 ```
 
-If prompted, approve the connection on the TV. The request may appear as **Test Remote App**. A successful command prints the power state, such as `Active`.
+Approve the request on the TV if prompted. It may appear as **Test Remote App**. The command prints the power state, such as `Active`.
 
-The CLI uses the built-in manifest automatically and saves the pairing key in `.aiopylgtv.sqlite` in the current directory. Keep this file private. After upgrading, try the same command from that directory to reuse your existing key.
+The CLI uses the built-in manifest and saves the key in `.aiopylgtv.sqlite` in the current directory. Keep this file private. After upgrading, run the same command from that directory to reuse your key.
 
-### Optional pairing settings
+<a name="optional-pairing-settings"></a>
 
-**PIN pairing** — Use `-t PIN` and enter the PIN shown on the TV when the terminal asks for it.
+<details>
+<summary><strong>PIN pairing, one-time tests and separate key files</strong></summary>
+
+**PIN pairing** — Enter the PIN shown on the TV when the terminal asks for it.
 
 ```bash
 bscpylgtvcommand -t PIN 192.168.1.18 get_power_state
 ```
 
-**One-time pairing test** — Use `-p :memory:` to start without a saved key. The CLI discards the test key on exit and leaves your key file untouched. The TV may still recognize the client and skip the prompt.
+**One-time test** — Start without a saved key. The CLI discards the test key on exit and leaves your key file untouched. The TV may still recognize the client and skip the prompt.
 
 ```bash
 bscpylgtvcommand -p :memory: 192.168.1.18 get_power_state
 ```
 
-**Separate key file** — To save the key separately, use `-p` with an unused filename. Reuse the same path on later calls. An absolute path works from any directory.
+**Separate key file** — Give `-p` an unused filename and reuse that path on later calls. An absolute path works from any directory. You can combine `-p` with `-t PIN`.
 
 ```bash
 bscpylgtvcommand -p "./tv-pairing.sqlite" 192.168.1.18 get_power_state
 ```
 
-## Command compatibility in this fork
+</details>
 
-Run `bscpylgtvcommand --list-commands` to see the installed commands and their arguments without connecting to a TV. Calibration commands appear when NumPy is installed.
+<a name="examples"></a>
 
-Existing scripts can keep using the original settings commands from [bscpylgtv](https://github.com/chros73/bscpylgtv). The fork forwards each call to the same settings category, preserving the JSON values and any explicit `current_app` flag.
+## 🎛️ Commands
+
+Run `bscpylgtvcommand --list-commands` to see the commands and arguments available in your installation without connecting to the TV. Calibration commands appear when NumPy is installed.
+
+[Settings by model](docs/) · [Remote buttons](bscpylgtv/buttons.py) · [API reference](docs/api/) · [Python scripts](docs/scripts/)
+
+### Picture and sound
+
+Settings and permissions vary by model, firmware, input and active preset. Read the current values before changing them and check the result afterwards.
+
+<details>
+<summary><strong>Read picture and sound settings</strong></summary>
+
+```bash
+# Backlight and contrast for the current picture preset
+bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"backlight\", \"contrast\"]" true
+
+# Sound output and sound mode
+bscpylgtvcommand 192.168.1.18 get_system_settings sound "[\"soundOutput\", \"soundMode\"]" true
+```
+
+</details>
+
+<a name="command-compatibility-in-this-fork"></a>
+
+<details>
+<summary><strong>Use the original settings commands in this fork</strong></summary>
+
+The fork preserves the original argument order, JSON values and any explicit `current_app` flag.
 
 | Original command | Equivalent call |
 | --- | --- |
@@ -73,7 +111,7 @@ Existing scripts can keep using the original settings commands from [bscpylgtv](
 | `set_other_settings <settings>` | `set_settings other <settings>` |
 | `set_option_settings <settings>` | `set_settings option <settings>` |
 
-For example, these commands target the current preset. Check the value again after writing. Available settings and permissions vary by TV, input and picture mode.
+This example reads the active picture mode, sets peak brightness to High and reads the value back.
 
 ```bash
 bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"pictureMode\", \"peakBrightness\"]"
@@ -81,136 +119,201 @@ bscpylgtvcommand 192.168.1.18 set_current_picture_settings "{\"peakBrightness\":
 bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"peakBrightness\"]"
 ```
 
-The CLI checks command names and argument counts before connecting. A TV error stops the batch. Earlier commands may already have taken effect. Each reply has a 30-second timeout by default. Use `--timeout_request 60` for longer operations or `--timeout_request 0` to wait indefinitely. The client never automatically repeats a timed-out write.
+</details>
 
-With the default Python client states, a TV that denies access to optional software information can still connect. Explicit `get_software_info` calls and explicit `software_info` state requests still report that denial.
+<details>
+<summary><strong>Change picture modes, backlight, motion and HDR settings</strong></summary>
 
-## Examples
-Available settings can be found in [docs](https://github.com/chros73/bscpylgtv/tree/master/docs) directory, also available [buttons](https://github.com/chros73/bscpylgtv/tree/master/bscpylgtv/buttons.py), along with [API documnetation](https://github.com/chros73/bscpylgtv/tree/master/docs/api).
+Choose the commands you need. These examples change the active preset.
+
 ```bash
-# Get list of apps (including hidden ones as well)
-bscpylgtvcommand 192.168.1.18 get_apps_all true
-# Push info button
-bscpylgtvcommand 192.168.1.18 button INFO
-# Switch to HDMI2 input
-bscpylgtvcommand 192.168.1.18 set_input HDMI_2
-# Get values of backlight and contrast of the current picture preset (using list)
-bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"backlight\", \"contrast\"]" true
-# Get values of soundOutput and soundMode of sound category (using list)
-bscpylgtvcommand 192.168.1.18 get_system_settings sound "[\"soundOutput\", \"soundMode\"]" true
-# Swtich to SDR ISF Expert Dark picture preset. Same as set_current_picture_mode method, requires WebOS v9 (2024) or newer.
+# Select SDR ISF Expert Dark using the system API on webOS 9 (2024) or later
 bscpylgtvcommand 192.168.1.18 set_system_picture_mode expert2
-# Swtich to SDR ISF Expert Dark picture preset
+# Select the same preset with the current-picture command
 bscpylgtvcommand 192.168.1.18 set_current_picture_mode expert2
-# Set values of backlight and contrast of the current picture preset (using JSON) See available settings docs for details.
+
+# Set backlight and contrast using either settings command
 bscpylgtvcommand 192.168.1.18 set_system_settings picture "{\"backlight\": 0, \"contrast\": 85}"
-# Set values of backlight and contrast of the current picture preset (using JSON)
 bscpylgtvcommand 192.168.1.18 set_settings picture "{\"backlight\": 0, \"contrast\": 85}"
-# Turn hdrDynamicToneMapping on in the current HDR10 picture preset (using JSON)
+
+# HDR10 dynamic tone mapping, color gamut and noise reduction
 bscpylgtvcommand 192.168.1.18 set_settings picture "{\"hdrDynamicToneMapping\": \"on\"}"
-# Set colorGamut to "auto" in the current picture preset (using JSON)
 bscpylgtvcommand 192.168.1.18 set_settings picture "{\"colorGamut\": \"auto\"}"
-# Set mpegNoiseReduction off in the current picture preset (using JSON)
 bscpylgtvcommand 192.168.1.18 set_settings picture "{\"mpegNoiseReduction\": \"off\"}"
-# Set truMotionMode to smooth in the current picture preset (using JSON), values: off, cinemaClear, natural, smooth, user, clear
+
+# TruMotion options include off, cinemaClear, natural, smooth, user and clear
 bscpylgtvcommand 192.168.1.18 set_settings picture "{\"truMotionMode\": \"smooth\"}" true
-# Turn AI Picture Pro on in the current picture preset (using JSON)
+# AI Picture Pro
 bscpylgtvcommand 192.168.1.18 set_settings aiPicture "{\"ai_Picture\": \"on\"}"
-# Setting EOTF in HDMI Signal Override menu, values: auto, sdrGamma, hdrGamma, st2084, hlg (using JSON)
+# HDMI signal override for EOTF. Options include auto, sdrGamma, hdrGamma, st2084 and hlg
 bscpylgtvcommand 192.168.1.18 set_settings other "{\"eotf\": \"hlg\"}"
-# Turn PC Mode on/off for HDMI2
+```
+
+</details>
+
+### Apps, inputs and power
+
+<details>
+<summary><strong>List apps, send remote buttons, switch HDMI inputs and take a screenshot</strong></summary>
+
+```bash
+# List all apps, including hidden apps
+bscpylgtvcommand 192.168.1.18 get_apps_all true
+# Press Info and switch to HDMI 2
+bscpylgtvcommand 192.168.1.18 button INFO
+bscpylgtvcommand 192.168.1.18 set_input HDMI_2
+
+# Choose the PC or Home Theatre label for HDMI 2
 bscpylgtvcommand 192.168.1.18 set_device_info HDMI_2 pc PC
 bscpylgtvcommand 192.168.1.18 set_device_info HDMI_2 hometheater "Home Theatre"
-# Launch and close screensaver
+
+# Start or close the screensaver
 bscpylgtvcommand 192.168.1.18 launch_app com.webos.app.screensaver
 bscpylgtvcommand 192.168.1.18 close_app com.webos.app.screensaver
-# Turn screen off/on: turn_screen_off [webos_version] (e.g. for older WebOS: turn_screen_off 4)
+# Open the current picture mode settings
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.palm.app.settings "{\"target\": \"PictureMode\"}"
+# Take a screenshot
+bscpylgtvcommand 192.168.1.18 take_screenshot
+```
+
+</details>
+
+<details>
+<summary><strong>Turn the screen off or on, restart the TV or enter standby</strong></summary>
+
+Some older versions require the webOS version as an argument, for example `turn_screen_off 4` or `reboot_soft 4`. Recent firmware may reject soft restarts.
+
+```bash
+# Turn only the screen off or on
 bscpylgtvcommand 192.168.1.18 turn_screen_off
 bscpylgtvcommand 192.168.1.18 turn_screen_on
-# Display current picture mode settings
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.palm.app.settings "{\"target\": \"PictureMode\"}"
-# Launch installation app hidden menu (Hotel Mode, Password change, USB Cloning, Set ID setup, IP Control)
-bscpylgtvcommand 192.168.1.18 launch_app com.webos.app.installation
-# Display 3x MUTE button hidden menu (AVReset, Customer Support, etc)
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.tvhotkey "{\"activateType\": \"mute-hidden-action\"}"
-# Display 7x GREEN button hidden Freesync info
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.tvhotkey "{\"activateType\": \"freesync-info\"}"
-# NOTE: this method does not work anymore on newer WebOS versions since end of 2021. Launch hidden software updater on older firmwares
-bscpylgtvcommand 192.168.1.18 launch_app com.webos.app.softwareupdate
-# NOTE: this method does not work anymore on newer WebOS versions since end of 2021. Launch hidden software updater on newer firmwares, useful to downgrade (using JSON)
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.softwareupdate "{\"mode\": \"user\", \"flagUpdate\": true}"
-# Toggle TPC or GSR in In-Start Service Menu (on 2020 and newer models), values of algo: tpc, gsr
-bscpylgtvcommand 192.168.1.18 enable_tpc_or_gsr tpc false
-# Set White Balance in Ez-Adjust Service Menu (on 2020 and newer models), values of color_temp: cool, medium, warm
-bscpylgtvcommand 192.168.1.18 set_sm_white_balance warm 192 169 111
-# Launch In-Start Service Menu (code: 0413) (using JSON)
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.factorywin "{\"id\":\"executeFactory\", \"irKey\":\"inStart\"}"
-# Launch Ez-Adjust Service Menu (code: 0413) (using JSON)
-bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.factorywin "{\"id\":\"executeFactory\", \"irKey\":\"ezAdjust\"}"
-# Enable full Service Menu on newer models
-bscpylgtvcommand 192.168.1.18 set_settings other "{\"svcMenuFlag\": false}"
-# Get config values of "tv.model" category (using list)
-bscpylgtvcommand 192.168.1.18 get_configs "[\"tv.model.*\"]" true
-# NOTE: this method does not work anymore on newer WebOS versions. Activate "OLED Motion Pro" on C9 (using JSON)
-bscpylgtvcommand 192.168.1.18 set_configs "{\"tv.model.motionProMode\": \"OLED Motion Pro\"}"
-# NOTE: this method does not work anymore on newer WebOS versions. Display Total Power On Time under TV Information on EU models where it's hidden (using JSON)
-bscpylgtvcommand 192.168.1.18 set_configs "{\"tv.conti.supportUsedTime\": true}"
-# Take screenshot
-bscpylgtvcommand 192.168.1.18 take_screenshot
-# Reboot the TV fully in case it is malfunctioning
+
+# Restart the TV or try a soft restart on older firmware
 bscpylgtvcommand 192.168.1.18 reboot
-# NOTE: this method does not work anymore on newer WebOS versions. Soft reboot the TV in case it is malfunctioning: reboot_soft [webos_version] (e.g. for older WebOS: reboot_soft 4)
 bscpylgtvcommand 192.168.1.18 reboot_soft
-# Turn the TV off (standby)
+# Put the TV in standby
 bscpylgtvcommand 192.168.1.18 power_off
 ```
 
-Multiple commands with arguments can also be passed to `bscpylgtvcommand` separated by ` , `:
+</details>
+
+<details>
+<summary><strong>Advanced menus, model settings and older firmware</strong></summary>
+
+Service menu changes can affect the entire TV. Check that each command applies to your model before using it.
+
+```bash
+# Installation menu including Hotel Mode, USB cloning, Set ID and IP control
+bscpylgtvcommand 192.168.1.18 launch_app com.webos.app.installation
+# Hidden menus normally opened with three Mute or seven Green presses
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.tvhotkey "{\"activateType\": \"mute-hidden-action\"}"
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.tvhotkey "{\"activateType\": \"freesync-info\"}"
+# Read model configuration
+bscpylgtvcommand 192.168.1.18 get_configs "[\"tv.model.*\"]" true
+```
+
+On supported 2020 and newer models, the In-Start and Ez-Adjust examples use the service menu code `0413`. The algorithm names are `tpc` and `gsr`. White balance presets are `cool`, `medium` and `warm`.
+
+```bash
+# In-Start and Ez-Adjust
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.factorywin "{\"id\":\"executeFactory\", \"irKey\":\"inStart\"}"
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.factorywin "{\"id\":\"executeFactory\", \"irKey\":\"ezAdjust\"}"
+# Show the full service menu on supported newer models
+bscpylgtvcommand 192.168.1.18 set_settings other "{\"svcMenuFlag\": false}"
+# Change the TPC setting or service menu white balance
+bscpylgtvcommand 192.168.1.18 enable_tpc_or_gsr tpc false
+bscpylgtvcommand 192.168.1.18 set_sm_white_balance warm 192 169 111
+```
+
+The software updater examples stopped working on newer firmware in late 2021. The C9 OLED Motion Pro and EU power-on time changes also depend on older firmware.
+
+```bash
+# Legacy software updater and manual update mode
+bscpylgtvcommand 192.168.1.18 launch_app com.webos.app.softwareupdate
+bscpylgtvcommand 192.168.1.18 launch_app_with_params com.webos.app.softwareupdate "{\"mode\": \"user\", \"flagUpdate\": true}"
+# OLED Motion Pro on the C9
+bscpylgtvcommand 192.168.1.18 set_configs "{\"tv.model.motionProMode\": \"OLED Motion Pro\"}"
+# Total power-on time on EU models
+bscpylgtvcommand 192.168.1.18 set_configs "{\"tv.conti.supportUsedTime\": true}"
+```
+
+</details>
+
+<a name="optional-command-line-switches"></a>
+
+### Batches and command-line options
+
+<details>
+<summary><strong>Run several commands over one connection</strong></summary>
+
+Separate commands with a comma surrounded by spaces (` , `). This batch selects a preset, waits three seconds and changes two values.
+
 ```bash
 bscpylgtvcommand 192.168.1.18 set_current_picture_mode expert2 , sleep 3 , set_settings picture "{\"backlight\": 34, \"contrast\": 85}"
 ```
 
-### Optional command line switches
+The CLI checks command names and argument counts before connecting. A TV error stops the batch. Earlier commands may already have taken effect. A timed-out write is never repeated automatically.
+
+</details>
+
+<details>
+<summary><strong>Connection attempts, timeouts, volume steps and logging</strong></summary>
+
+Each request waits up to 30 seconds by default. Use `--timeout_request 60` for longer operations or `--timeout_request 0` to wait indefinitely. The CLI makes up to nine connection attempts by default, with a two-second timeout per attempt and 200 ms between attempts.
 
 ```bash
-# -s "[\"<state1>\", \"<state2>\"]" : set states ("software_info" static state is required by some of the calibration commands)
-#    values: ["system_info", "software_info", "power", "current_app", "muted", "volume", "apps", "inputs", "sound_output", "picture_settings"]
-bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube" -s
-bscpylgtvcommand -s "[\"software_info\"]" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
-# -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" : set calibration_info for unsupported chip types (be careful!)
-#    values for "lut3d": "17pt", "33pt"
-#    values for "dovi": "2018", "2019"
-bscpylgtvcommand -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
-# -o : getting hello info (e.g. to get unique deviceUUID)
-bscpylgtvcommand -o 192.168.1.18 get_hello_info true
-# -w : connecting without SSL
-bscpylgtvcommand -w 192.168.1.18 button INFO
-# -k <client_key> : specifying a client key
-bscpylgtvcommand -k ef6858b2133d68854612831e3df8e495 192.168.1.18 button INFO
-# -p <path_to_key_file> : specifying path to key file
-bscpylgtvcommand -p "D:\config\.aiopylgtv.sqlite" 192.168.1.18 button INFO
-# -m <path_to_manifest_file> : specifying path to manifest JSON file
-bscpylgtvcommand -m "D:\config\manifest.json" 192.168.1.18 button INFO
-# -t <pairing_type> : specifying pairing type, values: ["PROMPT", "PIN", "COMBINED", "LGSWITCH-PIN"]
-bscpylgtvcommand -t "PIN" 192.168.1.18 button INFO
-# -l : get list of all saved client keys per ip (otionally from a specified key file)
-bscpylgtvcommand -l
-bscpylgtvcommand -l -p "D:\config\.aiopylgtv.sqlite"
-# --timeout_connect <seconds> : set the connection timout in seconds (default: 2)
+# Connection timeout in seconds, attempt count and interval in milliseconds
 bscpylgtvcommand --timeout_connect 2 192.168.1.18 button INFO
-# --connect_retry_attempts <attempts> : set the number of times the client tries to connect to host (default: 9)
 bscpylgtvcommand --connect_retry_attempts 9 192.168.1.18 button INFO
-# --connect_retry_interval_ms <milliseconds> : set the time in ms between connection retries (default: 200)
 bscpylgtvcommand --connect_retry_interval_ms 200 192.168.1.18 button INFO
-# --volume_step_delay_ms <milliseconds> : set the volume step delay in ms
+
+# Delay between volume steps in milliseconds
 bscpylgtvcommand --volume_step_delay_ms 200 192.168.1.18 volume_down
-# --log <level> : specifying log level, values: ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+# Log levels include DEBUG, INFO, WARNING, ERROR and CRITICAL
 bscpylgtvcommand --log "DEBUG" -p "D:\config\.aiopylgtv.sqlite" 192.168.1.18 button INFO
-# -v : display version number
+# Show the installed version
 bscpylgtvcommand -v
 ```
 
-## Basic Scripting Example
+</details>
+
+<details>
+<summary><strong>Pairing options, saved keys and connection details</strong></summary>
+
+Use `-p` to choose a key file or `-m` to load a [custom manifest](docs/manifests/). The supported pairing types are `PROMPT` (default), `PIN`, `COMBINED` and `LGSWITCH-PIN`.
+
+```bash
+# Choose a key file, custom manifest or pairing type
+bscpylgtvcommand -p "D:\config\.aiopylgtv.sqlite" 192.168.1.18 button INFO
+bscpylgtvcommand -m "D:\config\manifest.json" 192.168.1.18 button INFO
+bscpylgtvcommand -t "PIN" 192.168.1.18 button INFO
+
+# Request hello information, including the device UUID
+bscpylgtvcommand -o 192.168.1.18 get_hello_info true
+# Use an unencrypted connection on a trusted network
+bscpylgtvcommand -w 192.168.1.18 button INFO
+```
+
+**Keep pairing keys private.** The `-l` option prints stored keys. A key supplied with `-k` can appear in shell history. Prefer a key file for routine use.
+
+```bash
+# List keys in the default or specified database
+bscpylgtvcommand -l
+bscpylgtvcommand -l -p "D:\config\.aiopylgtv.sqlite"
+# Supply a key explicitly
+bscpylgtvcommand -k "YOUR_CLIENT_KEY" 192.168.1.18 button INFO
+```
+
+</details>
+
+<a name="python-examples"></a><a name="basic-scripting-example"></a>
+
+## 🐍 Python examples
+
+Create a `WebOsClient` with `await WebOsClient.create(...)`. Set `states=[]` for simple requests or subscribe to updates when you need live state. See [docs/scripts](docs/scripts/) for more examples.
+
+<details>
+<summary><strong>Connect and list installed apps</strong></summary>
 
 ```python
 import asyncio
@@ -233,7 +336,14 @@ async def runloop():
 asyncio.run(runloop())
 ```
 
-### Subscribed State Updates Example
+</details>
+
+<a name="subscribed-state-updates-example"></a>
+
+<details>
+<summary><strong>Subscribe to state changes and monitor volume for 30 seconds</strong></summary>
+
+This example raises the volume by one step. With the default states, the client can still connect if the TV denies access to software information. Explicit `get_software_info()` calls and explicit `software_info` state requests report the denial.
 
 ```python
 import asyncio
@@ -275,9 +385,15 @@ async def runloop():
 asyncio.run(runloop())
 ```
 
-### Using external storage class via scripting
+</details>
 
-Replacing built-in `StorageSqliteDict` key storage with custom `StorageMy` class that implements [methods](https://github.com/chros73/bscpylgtv/tree/master/bscpylgtv/storage_proto.py) of `StorageProto` class:
+<a name="using-external-storage-class-via-scripting"></a>
+
+<details>
+<summary><strong>Use a custom pairing key store</strong></summary>
+
+To replace `StorageSqliteDict`, implement the [StorageProto methods](bscpylgtv/storage_proto.py). The example imports your own `StorageMy` class from `storage_my.py`.
+
 ```python
 import asyncio
 import logging
@@ -300,69 +416,108 @@ async def runloop():
 asyncio.run(runloop())
 ```
 
-More useful examples can be found in [docs/scripts](https://github.com/chros73/bscpylgtv/tree/master/docs/scripts) directory.
+</details>
 
-## Calibration functionality (in full version)
-**WARNING:** *Messing with the calibration data COULD brick your TV in some circumstances, requiring a mainboard replacement. All of the currently implemented functions SHOULD be safe (although they have only been extensively tested for the 2018 Alpha 7/9, 2019/2021/2022 Alpha 9 models), but no guarantees.*
+<a name="calibration"></a><a name="calibration-functionality-in-full-version"></a>
 
-On LG WebOS TVs with Alpha 7 and Alpha 9 chipsets, upload to internal 1D/3D LUTs, resetting factory calibration data uploaded via calibration API, uploading custom tone mapping parameters (>=2019 models), using internal test pattern generator (iTPG, >=2019 models), writing Dolby Vision config file and other calibration commands are supported.
+## 🎨 Calibration
 
-### Calibration commands
+> [!WARNING]
+> Incorrect calibration data can leave a TV unusable and require a mainboard replacement. Most testing covered 2018 Alpha 7 and Alpha 9 models and 2019, 2021 and 2022 Alpha 9 models. Verify the model, signal and active preset before writing.
 
-Here is a simplified version of the [image processing pipeline](https://displaycalibrations.com/images/LG_OLED_Video_Signal_Chain_Diagram_Picture.png) (there may be other not fully known/understood changes).
+Install the **full edition** with NumPy. On supported LG Alpha 7 and Alpha 9 TVs you can read and upload lookup tables (LUTs), restore factory calibration data and generate Dolby Vision configuration files. Supported models from 2019 onward also offer custom tone mapping and an internal test pattern generator.
 
-Calibration commands can only be run while in calibration mode (controlled by `start_calibration` and `end_calibration`).
-Some of the calibration commands aren't used (question mark behind the name of the method) depending on the model/firmware.
-Most of the commands can be run in any mode, except for `set_tonemap_params` that is only for HDR10+HLG and `set_dolby_vision_config_data` that is only for Dolby Vision.
-3D LUT uploads and Dolby Vision configuration require software information (`-s`) or verified calibration details (`-c`). With NumPy installed, `get_3d_lut` can also read a 17-point or 33-point table without `-s`. Reading a table does not enable uploads or provide the model metadata needed by `get_calibration_info`. The TV can still reject the read.
-In general, `set_1d_en_*` (de-gamma, re-gamma) and `set_3by3_gamut_data_*` (3x3 color matrices) commands should only be used with unity/custom 3D LUT.
+<a name="calibration-guides"></a>
 
-The following commands are supported via calibration API:
-```
+[Calibration guides](docs/guides/) · [SDR profiling](docs/guides/profiling_sdr/) · [HDR10 calibration](docs/guides/calibrating_hdr10/) · [Dolby Vision black levels](docs/guides/mitigating_dovi_raised_black/) · [Picture presets](docs/guides/setting_presets/)
+
+### Before you write
+
+- **Match the signal.** SDR, HDR10/HLG and Dolby Vision store separate presets. Play content in the target format before selecting its preset.
+- **Check the model.** 3D LUT uploads and Dolby Vision configuration require software information (`-s`) or verified calibration parameters (`-c`).
+- **Use calibration mode for writes.** Start with `start_calibration` and finish with `end_calibration`. During HDR10 calibration the TV bypasses tone mapping.
+
+<details>
+<summary><strong>Picture modes, signal processing and LUT formats</strong></summary>
+
+This [image processing diagram](https://displaycalibrations.com/images/LG_OLED_Video_Signal_Chain_Diagram_Picture.png) shows a simplified pipeline. Processing may vary by model and firmware.
+
+| Signal | Known `picture_mode` values |
+| --- | --- |
+| SDR | `cinema`, `expert1`, `expert2`, `game`, `technicolorExpert`, `filmMaker` |
+| HDR10 / HLG | `hdr_cinema`, `hdr_game`, `hdr_technicolorExpert`, `hdr_filmMaker` |
+| Dolby Vision | `dolby_cinema_bright`, `dolby_cinema_dark`, `dolby_game` |
+
+For SDR and HDR10, signal flags select one of two 3D LUTs. Most SDR content uses BT.709 and most HDR10 content uses BT.2020. Dolby Vision appears to use only the BT.709 LUT.
+
+- IRIDAS `.cube` files support 1D and 3D LUTs. ArgyllCMS `.cal` files support 1D LUTs.
+- Alpha 7 models generally use 17-point 3D LUTs and Alpha 9 models use 33-point tables.
+- Uploading a 1D LUT overrides service menu white balance and can disable gamma, color space and white balance in the user menu. Models from 2019 onward allow two-point white balance adjustments.
+- Use `set_1d_en_*` for gamma processing and `set_3by3_gamut_data_*` for color matrices only with a unity or custom 3D LUT.
+
+</details>
+
+<a name="calibration-commands"></a>
+
+<details>
+<summary><strong>Calibration commands and model-specific limits</strong></summary>
+
+Availability varies by firmware. Commands marked `(?)` may have no effect on some models. `set_tonemap_params` applies to HDR10/HLG and `set_dolby_vision_config_data` applies to Dolby Vision. Direct Dolby Vision configuration is discouraged on 2020 and newer models.
+
+```text
 start_calibration, end_calibration,
 set_oled_light, set_contrast, set_brightness, set_color
 upload_1d_lut, upload_1d_lut_from_file, set_1d_lut_en (?),
-upload_3d_lut_bt709, upload_3d_lut_bt709_from_file, upload_3d_lut_bt2020, upload_3d_lut_bt2020_from_file, 
+upload_3d_lut_bt709, upload_3d_lut_bt709_from_file, upload_3d_lut_bt2020, upload_3d_lut_bt2020_from_file,
 set_1d_en_2_2, set_1d_en_0_45,
-set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (only used in 2019 models), set_3by3_gamut_data_from_file, set_3by3_gamut_en (?),
+set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (2019 models only),
+set_3by3_gamut_data_from_file, set_3by3_gamut_en (?),
 set_tonemap_params (for HDR10 picture modes),
-set_dolby_vision_config_data (not recommended on >=2020 models!)
+set_dolby_vision_config_data
 ```
 
-Combined commands for setting bypass modes and resetting factory data:
-```
+Combined commands for bypass and factory reset
+
+```text
 set_bypass_modes_sdr, set_bypass_modes_hdr10, set_bypass_modes_dovi,
 reset_factory_data_sdr, reset_factory_data_hdr10, reset_factory_data_dovi
 ```
 
-Calibration data is specific to each picture mode, and picture modes are independent for SDR, HDR10+HLG, and Dolby Vision.
-Picture modes from each of the three groups are only accessible when the TV is in the appropriate mode. Ie to upload calibration data for HDR10 picture modes, one has to send the TV an HDR10 signal or play an HDR10 file, and similarly for Dolby Vision.
+</details>
 
-Known supported `picture_mode` strings are:
+<details>
+<summary><strong>Load software information or specify calibration parameters</strong></summary>
+
+Use `-s` at the end of a command to request `software_info`, or provide a JSON list of states. Other available states include `system_info`, `power`, `current_app`, `muted`, `volume`, `apps`, `inputs`, `sound_output` and `picture_settings`.
+
+```bash
+bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube" -s
+bscpylgtvcommand -s "[\"software_info\"]" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
 ```
-SDR: cinema, expert1, expert2, game, technicolorExpert, filmMaker
-HDR10(+HLG): hdr_cinema, hdr_game, hdr_technicolorExpert, hdr_filmMaker
-DV: dolby_cinema_bright, dolby_cinema_dark, dolby_game
+
+Only use `-c` for an unsupported chip if you have verified the correct settings. The accepted `lut3d` values are `17pt` and `33pt`. The `dovi` formats are `2018` and `2019`.
+
+```bash
+bscpylgtvcommand -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
 ```
 
-For SDR and HDR10 modes there are two 3D LUTs which will be automatically selected depending on the colorspace flags of the signal or content. In principle almost all SDR content should be BT709 and HDR10 content should be BT2020 but there could be nonstandard cases where this is not true.
-For Dolby Vision the BT709 3D LUT seems to be active and the only one used.
+</details>
 
-The supported input formats for LUTs are IRIDAS `.cube` format for both 1D and 3D LUTs, and ArgyllCMS `.cal` files for 1D LUTs.
-Models with Alpha 9 use 33 point 3D LUTs, while those with Alpha 7 use 17 points.
+### Calibration sessions and resets
 
-When uploading any 1D LUT data, service menu white balance settings are ignored, and gamma, colorspace, and white balance settings in the user menu are greyed out and inaccessible. From 2019 models white balance 2pt values can be set.
-While in calibration mode for HDR10 tone mapping is bypassed.
+<a name="calibration-examples"></a>
 
-#### Calibration examples
+<details>
+<summary><strong>Calibrate the SDR expert1 preset from the CLI</strong></summary>
 
-Modifying expert1 SDR preset (ISF Expert Bright Room):
+This example switches to HDMI 2, adjusts ISF Expert Bright Room and uploads separate BT.709 and BT.2020 LUTs. Replace the sample filenames with your own files.
+
 ```bash
 # Switch to HDMI2 input
 bscpylgtvcommand 192.168.1.18 set_input HDMI_2
 # Start calibration mode
 bscpylgtvcommand 192.168.1.18 start_calibration expert1
-# Set oled light to 39, contrast to 85, brightness and color to 50
+# Set OLED light to 39, contrast to 85, brightness and color to 50
 bscpylgtvcommand 192.168.1.18 set_oled_light 39
 bscpylgtvcommand 192.168.1.18 set_contrast
 bscpylgtvcommand 192.168.1.18 set_brightness
@@ -371,15 +526,19 @@ bscpylgtvcommand 192.168.1.18 set_color
 bscpylgtvcommand 192.168.1.18 set_bypass_modes_sdr true -s
 # Upload custom 1DLUT from file
 bscpylgtvcommand 192.168.1.18 upload_1d_lut_from_file "test.cal"
-# Upload custom 3DLUT from file into BT709 slot
+# Upload custom 3DLUT from file into BT.709 slot
 bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt709_from_file "test3d-1.cube" -s
-# Upload custom 3DLUT from file into bt2020 slot
+# Upload custom 3DLUT from file into BT.2020 slot
 bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube" -s
 # End calibration mode
 bscpylgtvcommand 192.168.1.18 end_calibration
 ```
 
-Same calibration session via scripting:
+</details>
+
+<details>
+<summary><strong>Run the same SDR calibration in Python</strong></summary>
+
 ```python
 import asyncio
 import logging
@@ -409,17 +568,23 @@ async def runloop():
 asyncio.run(runloop())
 ```
 
-#### Uploading bypass values (also known as DDC reset)
+</details>
 
-The following commands are supported via calibration API beside of the the combined `set_bypass_modes_*` commands:
-```
+<a name="uploading-bypass-values-also-known-as-ddc-reset"></a>
+
+<details>
+<summary><strong>Upload bypass values (DDC reset)</strong></summary>
+
+Use the combined `set_bypass_modes_*` commands or set the following values individually. Supplying no LUT data uploads a unity LUT.
+
+```text
 upload_1d_lut,
 upload_3d_lut_bt709, upload_3d_lut_bt2020,
 set_1d_en_2_2, set_1d_en_0_45, set_1d_lut_en (?),
-set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (only used in 2019 models), set_3by3_gamut_en (?),
+set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (2019 models only),
+set_3by3_gamut_en (?),
 ```
 
-Example usage (all the supported commands have the same syntax):
 ```bash
 # Start calibration mode
 bscpylgtvcommand 192.168.1.18 start_calibration hdr_game
@@ -429,57 +594,71 @@ bscpylgtvcommand 192.168.1.18 upload_1d_lut
 bscpylgtvcommand 192.168.1.18 end_calibration
 ```
 
-#### Resetting factory calibration data uploaded via calibration API
+</details>
 
-It's possible to reset individual factory calibration data (previously a picture preset reset or factory reset was required for this)
-or reset all/most of them with the combined `reset_factory_data_*` commands.
-The following commands are supported via calibration API:
-```
+<a name="resetting-factory-calibration-data-uploaded-via-calibration-api"></a>
+
+<details>
+<summary><strong>Restore factory calibration data for a preset</strong></summary>
+
+Use `reset_factory_data_*` to reset a group of values. To reset individual entries, pass an empty list (`"[]"`) in place of the data. Include the picture mode where the command requires it.
+
+```text
 upload_1d_lut,
 upload_3d_lut_bt709, upload_3d_lut_bt2020,
 set_1d_en_2_2, set_1d_en_0_45, set_1d_lut_en (?),
-set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (only used in 2019 models), set_3by3_gamut_en (?),
+set_3by3_gamut_data_bt709, set_3by3_gamut_data_bt2020, set_3by3_gamut_data_hdr (2019 models only),
+set_3by3_gamut_en (?),
 set_tonemap_params (for HDR10 picture modes),
-set_dolby_vision_config_data (not recommended on >=2020 models!)
+set_dolby_vision_config_data (avoid on 2020 and newer models)
 ```
 
-Example usage (all the supported commands have the same syntax except for those that require a `picture_mode`):
 ```bash
 # Start calibration mode
 bscpylgtvcommand 192.168.1.18 start_calibration hdr_game
-# Restore factory 1DLUT after custom 1DLUT was uploaded (by specifying empty list)
-bscpylgtvcommand 192.168.1.18 upload_1d_lut []
-# Restore factory tonemapping parameters after custom ones were uploaded (by specifying empty list)
-bscpylgtvcommand 192.168.1.18 set_tonemap_params hdr_game []
+# Restore factory 1DLUT after custom 1DLUT was uploaded
+bscpylgtvcommand 192.168.1.18 upload_1d_lut "[]"
+# Restore factory tonemapping parameters after custom ones were uploaded
+bscpylgtvcommand 192.168.1.18 set_tonemap_params hdr_game "[]"
 # End calibration mode
 bscpylgtvcommand 192.168.1.18 end_calibration
 ```
 
-#### Get calibration commands
+</details>
 
-- NOTE: they can be partially or completely broken (depending on firmware version, picture preset, etc)
-- they can be used inside or outside of calibration mode as well
-- they return the data of the currently active picture mode
-- in case of factory LUTs (sometimes even with custom LUTs as well), they return the post-processed LUTs with all customizations factored in (including customizations via the user settings menu or service menu)
+### Read, back up and convert calibration data
 
-The following commands are supported via calibration API:
-```
+Reads use the active preset and can run inside or outside calibration mode. Support varies by preset and firmware. A returned LUT may include adjustments from the user or service menus. Check the result before relying on it as a backup.
+
+<a name="get-calibration-commands"></a>
+
+<details>
+<summary><strong>Read LUTs, gamma settings and 3×3 color matrices</strong></summary>
+
+With NumPy installed, `get_3d_lut` can read a 17-point or 33-point table without `-s` when the TV permits it. Add `-s` if you also need software information. Reading the table alone does not supply the model metadata required for `get_calibration_info` or a 3D LUT upload.
+
+```text
 get_1d_en_2_2, get_1d_en_0_45,
 get_3by3_gamut_data, get_3by3_gamut_data_hdr,
 get_1d_lut, get_3d_lut
 ```
 
-Example usage (all the supported commands have the same syntax):
 ```bash
-# Get 3x3 color matrix (no extra parameter is required)
+# Read the 3×3 color matrix
 bscpylgtvcommand 192.168.1.18 get_3by3_gamut_data
+# Back up a 3D LUT and request software information
+bscpylgtvcommand 192.168.1.18 get_3d_lut "hdr_cinema.3dlut" -s
 ```
 
-##### Backup and restore 1D/3D LUTs and 3x3 color matrices
+</details>
 
-It's possible to backup and resture 1D/3D LUTs and 3x3 color matrices (if the getter interface of the calibration API works fine).
+<a name="backup-and-restore-1d3d-luts-and-3x3-color-matrices"></a>
 
-Example usage for backuping:
+<details>
+<summary><strong>Back up and restore a matrix and 1D/3D LUTs</strong></summary>
+
+**Back up the active preset.** Confirm all three reads succeed and check the files before restoring.
+
 ```bash
 # Backup 3x3 color matrix
 bscpylgtvcommand 192.168.1.18 get_3by3_gamut_data "hdr_cinema_3x3.matrix"
@@ -489,7 +668,8 @@ bscpylgtvcommand 192.168.1.18 get_1d_lut "hdr_cinema.1dlut"
 bscpylgtvcommand 192.168.1.18 get_3d_lut "hdr_cinema.3dlut"
 ```
 
-Example usage for restoring:
+**Restore HDR Cinema.** Use the correct color space and files for the target preset.
+
 ```bash
 # Start calibration mode
 bscpylgtvcommand 192.168.1.18 start_calibration hdr_cinema
@@ -503,12 +683,15 @@ bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file "hdr_cinema.3dlut" 
 bscpylgtvcommand 192.168.1.18 end_calibration
 ```
 
-##### Converting 1D LUT files to ArgyllCMS `cal` files and vica versa
+</details>
 
-It's also possible to convert 1D LUT files to ArgyllCMS `cal` files and vica versa. 
-Note that the conversion is lossy due to rounding errors and misalignment of points in 1D LUT and I values in cal file.
+<a name="converting-1d-lut-files-to-argyllcms-cal-files-and-vica-versa"></a>
 
-Example usage for converting:
+<details>
+<summary><strong>Convert between 1D LUT and ArgyllCMS CAL files</strong></summary>
+
+Conversion loses some precision because of rounding and differences between LUT sample points and CAL input values. Keep the originals.
+
 ```bash
 # Convert 1DLUT file to ArgyllCMS cal file
 bscpylgtvcommand 192.168.1.18 convert_1dlut_to_cal "dovi_cinema.1dlut" "dovi_cinema.cal"
@@ -516,50 +699,74 @@ bscpylgtvcommand 192.168.1.18 convert_1dlut_to_cal "dovi_cinema.1dlut" "dovi_cin
 bscpylgtvcommand 192.168.1.18 convert_cal_to_1dlut "dovi_cinema.cal" "dovi_cinema.1dlut"
 ```
 
-#### Uploading custom tonemapping parameters for HDR10 presets
+</details>
 
-- available only on supported models (>=2019)
-- parameters (in this order): picture_mode, peak luminance, mastering_peak_1, rolloff_point_1, mastering_peak_2, rolloff_point_2, mastering_peak_3, rolloff_point_3 
+### HDR10, Dolby Vision and test patterns
+
+<a name="uploading-custom-tonemapping-parameters-for-hdr10-presets"></a>
+
+<details>
+<summary><strong>Set HDR10 tone mapping on supported 2019 and newer models</strong></summary>
+
+Pass `picture_mode` and peak `luminance` first, then each pair in order. Choose one of the two `set_tonemap_params` calls below.
+
+| Point | Mastering peak | Roll-off |
+| --- | --- | --- |
+| 1 | `mastering_peak_1` | `rolloff_point_1` |
+| 2 | `mastering_peak_2` | `rolloff_point_2` |
+| 3 | `mastering_peak_3` | `rolloff_point_3` |
 
 ```bash
 # Start calibration mode
 bscpylgtvcommand 192.168.1.18 start_calibration hdr_cinema
-# Upload custom tonemapping parameters for HDR10 Cinema preset
+# Upload custom tone mapping parameters for HDR10 Cinema preset
 bscpylgtvcommand 192.168.1.18 set_tonemap_params hdr_cinema 760 1000 75 4000 60 10000 50
-# Or upload custom tonemapping parameters to disable internal tonemapping entirely
+# Or upload custom tone mapping parameters to disable internal tone mapping entirely
 bscpylgtvcommand 192.168.1.18 set_tonemap_params hdr_cinema 760 1000 100 4000 100 10000 100
 # End calibration mode
 bscpylgtvcommand 192.168.1.18 end_calibration
 ```
 
-### Writing Dolby Vision config file for USB upload
+</details>
 
-Copy the generated config `DolbyVision_UserDisplayConfiguration.txt` file into the root of a thumbdrive, plug it into the TV, then play a DoVi content (e.g. with a built-in app), the DoVi config update popup will appear.
+<a name="writing-dolby-vision-config-file-for-usb-upload"></a>
 
-Note: the DoVi config update popup is disabled via USB if any data (e.g. custom 1D LUT) is uploaded via the calibration API to a given DoVi preset. Either you have to update the config beforehand or reset the preset on the UI (or via calibration API), update DoVi config via USB, then upload the data (e.g. custom 1D LUT) again if necessary.
+<details>
+<summary><strong>Write a Dolby Vision configuration file for USB import</strong></summary>
 
-- picture modes: dolby_cinema_bright - 1 (DoVi Cinema Home), dolby_cinema_dark - 2 (DoVi Cinema), dolby_game - 4 (DoVi Game)
-- primaries (in this order): xr, yr, xg, yg, xb, yb
-- default value of black_level: 0.0001
-- config of 2018 models is different from newer models (>=2019)
+Copy `DolbyVision_UserDisplayConfiguration.txt` to the root of a USB drive, connect it to the TV and play Dolby Vision content, for example in a built-in app. Look for the configuration update prompt.
+
+A calibration API upload such as a custom 1D LUT can disable the USB prompt for that preset. Import the USB configuration first. If the preset already has uploaded data, resetting it through the TV menu or calibration API clears that data. Keep a backup and reapply your custom values after importing.
+
+- **Picture modes** — `dolby_cinema_bright` (1, Cinema Home), `dolby_cinema_dark` (2, Cinema) and `dolby_game` (4, Game).
+- **Primary coordinates** — `xr`, `yr`, `xg`, `yg`, `xb`, `yb`, in that order. The default `black_level` is `0.0001`.
+- **File format** — 2018 models use a different format from 2019 and later models.
 
 ```bash
-# Writing DoVi config for one preset (DoVi Cinema)
+# Write a configuration for Dolby Vision Cinema
 bscpylgtvcommand 192.168.1.18 write_dolby_vision_config_file "[{\"picture_mode\": \"dolby_cinema_dark\", \"white_level\": 750, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}]" -s
-# Writing DoVi config for all the presets (DoVi Cinema Home, Cinema, Game) based on one set of data
-bscpylgtvcommand 192.168.1.18 write_dolby_vision_config_file "[{\"white_level\": 750, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}]" true D:\temp -s
-# Writing DoVi config for all the presets (DoVi Cinema Home, Cinema, Game) by specifying them separately
+# Use one set of measurements for all three presets
+bscpylgtvcommand 192.168.1.18 write_dolby_vision_config_file "[{\"white_level\": 750, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}]" true "D:\temp" -s
+# Specify separate measurements for each preset
 bscpylgtvcommand 192.168.1.18 write_dolby_vision_config_file "[{\"picture_mode\": \"dolby_cinema_bright\", \"white_level\": 710, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}, {\"picture_mode\": \"dolby_cinema_dark\", \"white_level\": 750, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}, {\"picture_mode\": \"dolby_game\", \"white_level\": 680, \"primaries\": [0.6796, 0.3187, 0.2595, 0.6849, 0.1448, 0.0494]}]" -s
 ```
 
-### Using the internal Test Pattern Generator (iTPG)
+</details>
 
-- it can be used inside or outside of calibration mode as well
-- it can be broken in many defferent ways in a given firmware version / picture mode / etc
-- available only on supported (>=2019) models
-- 2019 models require Full Range 10 bit values (0-1023) using HDR10, while >=2020 models Limited Range 10 bit values (64-940)
-- all suported models require Full Range 10 bit values (0-1023) using DoVi
-- more useful example can be found in [docs/scripts](https://github.com/chros73/bscpylgtv/tree/master/docs/scripts/lg-itpg-manual-measure-from-csv.py) directory.
+<a name="using-the-internal-test-pattern-generator-itpg"></a>
+
+<details>
+<summary><strong>Display patches and gradients with the internal test pattern generator (iTPG)</strong></summary>
+
+On supported models from 2019 onward, the generator can run inside or outside calibration mode. Results vary by firmware and picture mode. See the [CSV measurement script](docs/scripts/lg-itpg-manual-measure-from-csv.py).
+
+| Signal | 10-bit range |
+| --- | --- |
+| HDR10 on 2019 models | Full, 0–1023 |
+| HDR10 on 2020 and newer models | Limited, 64–940 |
+| Dolby Vision on supported models | Full, 0–1023 |
+
+**Solid patches and overlays**
 
 ```bash
 # Set full screen black window in the background
@@ -579,7 +786,8 @@ bscpylgtvcommand 192.168.1.18 toggle_itpg true 1
 bscpylgtvcommand 192.168.1.18 toggle_itpg false 0
 ```
 
-Displaying gradation window:
+**Vertical and horizontal gradients**
+
 ```bash
 # Set black to white gradation window for vertical type
 bscpylgtvcommand 192.168.1.18 set_itpg_gradation_window 0 3 0 0 0 1 1 1
@@ -597,63 +805,66 @@ bscpylgtvcommand 192.168.1.18 toggle_itpg true 2 1
 bscpylgtvcommand 192.168.1.18 toggle_itpg false 0
 ```
 
-### Calibration guides
+</details>
 
-A collection of calibration guides can be found under [docs directory](https://github.com/chros73/bscpylgtv/tree/master/docs/guides/).
+<a name="development"></a><a name="development-of-bscpylgtv"></a><a name="adding-available-settings-for-newer-models"></a>
 
+## 🛠️ Development
 
-## Development of `bscpylgtv`
+Target `develop` when opening a pull request. The [firmware utilities](docs/utils/) help you collect settings, inputs, configuration keys and buttons for newer models.
 
-Pull requests must target the `develop` branch.
+<a name="adding-new-chip-type"></a><a name="updating-api-documentation"></a>
 
-### Adding available settings for newer models
+<details>
+<summary><strong>Identify a new chipset and update the API reference</strong></summary>
 
-A collection of useful commands and scripts are available under [docs/utils](https://github.com/chros73/bscpylgtv/tree/master/docs/utils) directory to add support for new firmwares in the future and make PRs easier to do.
+The `model_name` returned by `get_software_info` contains the chip identifier used by `calibration_support_info` for 3D LUT and Dolby Vision support.
 
-### Adding new chip type
-
-Only 3D LUT and Dolby Vision config related calibration commands require chip type to be present to work properly, utilising `calibration_support_info` method.
-The `model_name` field of the response of `get_software_info` method contains the chip type:
 ```bash
 bscpylgtvcommand 192.168.1.18 get_software_info true
 ```
 
-### Updating API documentation
+Regenerate the [API reference](docs/api/) from the repository root with pdoc.
 
-Required extra packages and running the command:
 ```bash
 pip install pdoc
 pdoc -o docs/api bscpylgtv
 ```
 
-### Unit testing
+</details>
 
-Required extra packages:
+<a name="unit-testing"></a>
+
+<details>
+<summary><strong>Run the test suite or a single test group</strong></summary>
+
+Install the test dependencies in your Python environment.
+
 ```bash
 pip install numpy pytest pytest-asyncio pytest-mock pytest-cov
 ```
 
-Running unit tests against the installed package:
+Choose the scope you need.
+
 ```bash
-# Run all the tests in all files in tests/ directory with coverage
+# Full suite with HTML coverage
 pytest tests --cov --cov-report=html
-# Run all the tests in one file with coverage
+# Lite client tests
 pytest tests/test_webos_client_lite.py
-# Run a specific test in one file
+# One group of calibration tests
 pytest tests/test_webos_client_calibration.py -k test_set_ui_data_methods
 ```
 
+</details>
 
-## Forum
+<a name="forum"></a><a name="acknowledgement"></a>
 
-Forum [topic](https://forum.doom9.org/showthread.php?t=175007).
+## 💬 Community and credits
 
+[Doom9 forum](https://forum.doom9.org/showthread.php?t=175007) · [Upstream project](https://github.com/chros73/bscpylgtv) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE.txt)
 
-## Acknowledgement
-
-Thanks to the following people:
-- [TheRealLink](https://github.com/TheRealLink/pylgtv) for the original implementation
-- [bendavid](https://github.com/bendavid/aiopylgtv) for lot of modification, especially with calibration functionality
-- [Maassoft](https://github.com/Maassoft/ColorControl) for useful ideas
-- Hifi4Vision for his invaluable calibration knowledge
+- [TheRealLink](https://github.com/TheRealLink/pylgtv) for the original implementation.
+- [bendavid](https://github.com/bendavid/aiopylgtv) for improvements to the client and calibration support.
+- [Maassoft](https://github.com/Maassoft/ColorControl) for ideas from ColorControl.
+- Hifi4Vision for sharing calibration expertise.
 
