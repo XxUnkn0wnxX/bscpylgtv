@@ -1255,3 +1255,41 @@ class TestWebOsClientCalibration():
             with pytest.raises(TypeError, match=r'^.+ should be a bool, .+$'):
                 await client.toggle_itpg(enable, numOfBox, ptnType, fixEnable)
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("size", [17, 33])
+async def test_read_3d_lut_without_software_metadata(mocker, size):
+    client = WebOsClient("tv", states=[], client_key="fixture")
+    with open(os.path.join(os.path.dirname(__file__), TEST_DIR_DATA, f"3dlut_{size}pt_00.txt")) as f:
+        data = f.read()
+    reply = {"data": data, "dataCount": 3 * size ** 3, "dataType": "unsigned integer16"}
+    request = mocker.patch.object(client, "request", return_value=reply)
+    with np.printoptions():
+        lut = await client.get_3d_lut()
+    assert lut.shape == (size, size, size, 3)
+    assert lut.dtype == np.uint16
+    request.assert_awaited_once_with(ep.GET_CALIBRATION, {"command": cal.GET_3D_LUT})
+    assert client.calibration_info == {}
+    with pytest.raises(PyLGTVCmdException, match="Software info"):
+        await client.upload_3d_lut_bt709()
+    request.assert_awaited_once()
+    reply["dataCount"] += 1
+    with pytest.raises(ValueError, match="Invalid 3D LUT"):
+        await client.get_3d_lut()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid", [(-1025, 1025), (float("nan"), 0)])
+async def test_unusable_gamut_values_never_reach_tv(mocker, tmp_path, invalid):
+    client = WebOsClient("tv", states=[], client_key="fixture")
+    data = np.identity(3, dtype=np.float32)
+    data[0, 0], data[0, 1] = invalid
+    file = tmp_path / "invalid.matrix"
+    np.savetxt(file, data)
+    request = mocker.patch.object(client, "request")
+    with pytest.raises(ValueError, match="must be between"):
+        await client.set_3by3_gamut_data_bt709(data)
+    with pytest.raises(ValueError, match="must be between"):
+        await client.set_3by3_gamut_data_from_file("bt709", str(file))
+    request.assert_not_called()

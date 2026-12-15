@@ -26,6 +26,30 @@ pip install --upgrade .[with_calibration]
 ### Windows binaries
 Portable Windows binaries can be found under [releases](https://github.com/chros73/bscpylgtv/releases), along with [First use](https://github.com/chros73/bscpylgtv/tree/master/docs/guides/first_use.md) guide.
 
+## Command compatibility in this fork
+
+Run `bscpylgtvcommand --list-commands` to see the installed commands and their arguments without connecting to a TV. Calibration commands appear when NumPy is installed.
+
+Existing scripts can keep using the original settings commands from [bscpylgtv](https://github.com/chros73/bscpylgtv). The fork forwards each call to the same settings category, preserving the JSON values and any explicit `current_app` flag.
+
+| Original command | Equivalent call |
+| --- | --- |
+| `set_current_picture_settings <settings> [category] [current_app]` | `set_settings <category> <settings> [current_app]`, with `picture` as the default category |
+| `set_other_settings <settings>` | `set_settings other <settings>` |
+| `set_option_settings <settings>` | `set_settings option <settings>` |
+
+For example, these commands target the current preset. Check the value again after writing. Available settings and permissions vary by TV, input and picture mode.
+
+```bash
+bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"pictureMode\", \"peakBrightness\"]"
+bscpylgtvcommand 192.168.1.18 set_current_picture_settings "{\"peakBrightness\": \"high\"}"
+bscpylgtvcommand 192.168.1.18 get_picture_settings "[\"peakBrightness\"]"
+```
+
+The CLI checks command names and argument counts before connecting. A TV error stops the batch. Earlier commands may already have taken effect. Each reply has a 30-second timeout by default. Use `--timeout_request 60` for longer operations or `--timeout_request 0` to wait indefinitely. The client never automatically repeats a timed-out write.
+
+With the default Python client states, a TV that denies access to optional software information can still connect. Explicit `get_software_info` calls and explicit `software_info` state requests still report that denial.
+
 ## Examples
 Available settings can be found in [docs](https://github.com/chros73/bscpylgtv/tree/master/docs) directory, also available [buttons](https://github.com/chros73/bscpylgtv/tree/master/bscpylgtv/buttons.py), along with [API documnetation](https://github.com/chros73/bscpylgtv/tree/master/docs/api).
 ```bash
@@ -114,14 +138,14 @@ bscpylgtvcommand 192.168.1.18 set_current_picture_mode expert2 , sleep 3 , set_s
 ### Optional command line switches
 
 ```bash
-# -s "[\"<state1>\", "\<state2>\"]" : set states ("software_info" static state is required by some of the calibration commands)
+# -s "[\"<state1>\", \"<state2>\"]" : set states ("software_info" static state is required by some of the calibration commands)
 #    values: ["system_info", "software_info", "power", "current_app", "muted", "volume", "apps", "inputs", "sound_output", "picture_settings"]
-bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file expert1 "test3d-2.cube" -s
-bscpylgtvcommand -s "[\"software_info\"]" 192.168.1.18 upload_3d_lut_bt2020_from_file expert1 "test3d-2.cube"
+bscpylgtvcommand 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube" -s
+bscpylgtvcommand -s "[\"software_info\"]" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
 # -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" : set calibration_info for unsupported chip types (be careful!)
 #    values for "lut3d": "17pt", "33pt"
 #    values for "dovi": "2018", "2019"
-bscpylgtvcommand -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" 192.168.1.18 upload_3d_lut_bt2020_from_file expert1 "test3d-2.cube"
+bscpylgtvcommand -c "{\"lut3d\": \"33pt\", \"dovi\": \"2019\"}" 192.168.1.18 upload_3d_lut_bt2020_from_file "test3d-2.cube"
 # -o : getting hello info (e.g. to get unique deviceUUID)
 bscpylgtvcommand -o 192.168.1.18 get_hello_info true
 # -w : connecting without SSL
@@ -146,7 +170,7 @@ bscpylgtvcommand --connect_retry_interval_ms 200 192.168.1.18 button INFO
 # --volume_step_delay_ms <milliseconds> : set the volume step delay in ms
 bscpylgtvcommand --volume_step_delay_ms 200 192.168.1.18 volume_down
 # --log <level> : specifying log level, values: ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-bscpylgtvcommand --log "DEBUG" "D:\config\.aiopylgtv.sqlite" 192.168.1.18 button INFO
+bscpylgtvcommand --log "DEBUG" -p "D:\config\.aiopylgtv.sqlite" 192.168.1.18 button INFO
 # -v : display version number
 bscpylgtvcommand -v
 ```
@@ -255,7 +279,7 @@ Here is a simplified version of the [image processing pipeline](https://displayc
 Calibration commands can only be run while in calibration mode (controlled by `start_calibration` and `end_calibration`).
 Some of the calibration commands aren't used (question mark behind the name of the method) depending on the model/firmware.
 Most of the commands can be run in any mode, except for `set_tonemap_params` that is only for HDR10+HLG and `set_dolby_vision_config_data` that is only for Dolby Vision.
-Only 3D LUT and Dolby Vision config related commands require `-s` (states) command line switch (or the use of `-c` (calibration_info) instead for unsuppported chip types if other calibration commands work fine, but be very careful!).
+3D LUT uploads and Dolby Vision configuration require software information (`-s`) or verified calibration details (`-c`). With NumPy installed, `get_3d_lut` can also read a 17-point or 33-point table without `-s`. Reading a table does not enable uploads or provide the model metadata needed by `get_calibration_info`. The TV can still reject the read.
 In general, `set_1d_en_*` (de-gamma, re-gamma) and `set_3by3_gamut_data_*` (3x3 color matrices) commands should only be used with unity/custom 3D LUT.
 
 The following commands are supported via calibration API:
@@ -427,7 +451,7 @@ bscpylgtvcommand 192.168.1.18 get_3by3_gamut_data "hdr_cinema_3x3.matrix"
 # Backup 1D LUT
 bscpylgtvcommand 192.168.1.18 get_1d_lut "hdr_cinema.1dlut"
 # Backup 3D LUT
-bscpylgtvcommand 192.168.1.18 get_3d_lut "hdr_cinema.3dlut" -s
+bscpylgtvcommand 192.168.1.18 get_3d_lut "hdr_cinema.3dlut"
 ```
 
 Example usage for restoring:

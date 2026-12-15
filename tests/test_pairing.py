@@ -171,3 +171,75 @@ async def test_explicit_client_key_can_register_without_storage(monkeypatch):
 
     assert result.exception() is None
     assert client.client_key == "explicit-key"
+
+
+@pytest.mark.asyncio
+async def test_hello_has_payload_and_registers_before_returning_metadata(monkeypatch):
+    ws = FakeWebSocket([
+        {"type": "hello", "payload": {"deviceType": "tv"}},
+        {"type": "registered", "payload": {"client-key": "fixture"}},
+    ])
+
+    async def fake_connect(*args, **kwargs):
+        return ws
+
+    async def wait_until_closed(_ws):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("bscpylgtv.webos_client.websockets.connect", fake_connect)
+    client = WebOsClient("tv", states=[], get_hello_info=True, ping_interval=None, client_key="fixture")
+    monkeypatch.setattr(client, "consumer_handler", wait_until_closed)
+    try:
+        await asyncio.wait_for(client.connect(), 1)
+        assert ws.sent[0] == {"id": "hello", "type": "hello", "payload": {}}
+        assert ws.sent[1]["type"] == "register"
+        assert await client.get_hello_info() == {"deviceType": "tv"}
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit, failed_state, failure, optional", [
+    (False, "software_info", "401 insufficient permissions", True),
+    (True, "software_info", "401 insufficient permissions", False),
+    (False, "system_info", "401 insufficient permissions", False),
+    (False, "software_info", "500 Application error", False),
+    (False, "software_info", "transport", False),
+])
+async def test_only_optional_software_access_denial_can_be_ignored(
+    monkeypatch, explicit, failed_state, failure, optional
+):
+    from bscpylgtv.exceptions import PyLGTVCmdError
+
+    async def fake_connect(*args, **kwargs):
+        return FakeWebSocket([{"type": "registered", "payload": {"client-key": "fixture"}}])
+
+    async def wait_until_closed(_ws):
+        await asyncio.Event().wait()
+
+    async def mock_request(uri, *args, **kwargs):
+        if uri.endswith("getCurrentSWInformation" if failed_state == "software_info" else "getSystemInfo"):
+            if failure == "transport":
+                raise OSError("transport")
+            raise PyLGTVCmdError({"error": failure})
+        return {"returnValue": True}
+
+    monkeypatch.setattr("bscpylgtv.webos_client.websockets.connect", fake_connect)
+    settings = {"states": ["software_info"]} if explicit else {}
+    client = WebOsClient("tv", client_key="fixture", ping_interval=None, **settings)
+    monkeypatch.setattr(client, "consumer_handler", wait_until_closed)
+    monkeypatch.setattr(client, "request", mock_request)
+    initial_states = client.states.copy()
+    try:
+        if optional:
+            assert await asyncio.wait_for(client.connect(), 1)
+            assert client.software_info is None
+            assert client.system_info == {"returnValue": True}
+            with pytest.raises(PyLGTVCmdError, match="401"):
+                await client.get_software_info()
+        else:
+            with pytest.raises(OSError if failure == "transport" else PyLGTVCmdError, match=failure):
+                await asyncio.wait_for(client.connect(), 1)
+    finally:
+        await client.disconnect()
+    assert client.states == initial_states

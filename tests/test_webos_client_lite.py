@@ -196,7 +196,7 @@ class TestWebOsClientLite():
         ("rewind", None, ep.MEDIA_REWIND, None),
         ("fast_forward", None, ep.MEDIA_FAST_FORWARD, None),
         ("send_enter_key", None, ep.SEND_ENTER, None),
-        ("send_delete_key", None, ep.SEND_DELETE, None),
+        ("send_delete_key", None, ep.SEND_DELETE, {"count": 1}),
         ("open_url", "https://example.com", ep.OPEN, {"target": "https://example.com"}),
         ("close_web", None, ep.CLOSE_WEB_APP, None),
     ]
@@ -432,7 +432,7 @@ class TestWebOsClientLite():
         ( 'HE_DTV_W99H_XXXXXXXX',   {"lut3d": "17pt" },                 17,     None,   0 ),
         ( 'HE_DTV_W99H_XXXXXXXX',   {"dovi": "2019" },                  None,   2019,   0 ),
 
-        ( 'HE_DTV_W99H_XXXXXXXX',   {"foo": "17pt", "foo": "2019" },    None,   None,   1 ),
+        ( 'HE_DTV_W99H_XXXXXXXX',   {"foo": "17pt", "bar": "2019" },    None,   None,   1 ),
         ( 'HE_DTV_W99H_XXXXXXXX',   {"lut3d": "foo", "dovi": "foo" },   None,   None,   1 ),
         ( 'HE_DTV_W99H_XXXXXXXX',   {"lut3d": "17pt", "dovi": "2019" }, 17,     2019,   1 ),
         ( 'HE_DTV_W99O_XXXXXXXX',   {"lut3d": "33pt", "dovi": "2019" }, 33,     2019,   1 ),

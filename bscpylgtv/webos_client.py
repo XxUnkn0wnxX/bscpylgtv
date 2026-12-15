@@ -50,6 +50,8 @@ if np:
 logger = logging.getLogger(__name__)
 
 SOUND_OUTPUTS_TO_DELAY_CONSECUTIVE_VOLUME_STEPS = {"external_arc"}
+DEFAULT_STATES = ("system_info", "software_info", "power", "current_app", "muted",
+                  "volume", "apps", "inputs", "sound_output", "picture_settings")
 
 
 class WebOsClient:
@@ -69,11 +71,11 @@ class WebOsClient:
         client_key=None,
         volume_step_delay_ms=None,
         get_hello_info=False,
-        states=["system_info", "software_info", "power", "current_app", "muted",
-                "volume", "apps", "inputs", "sound_output", "picture_settings"],
+        states=DEFAULT_STATES,
         calibration_info=None,
         without_ssl=False,
         storage: StorageProto=None,
+        timeout_request=None,
     ):
         """Initialize a webOS client connection and state model."""
         self.ip = ip
@@ -85,6 +87,7 @@ class WebOsClient:
         self.client_key = client_key
         self.command_count = 0
         self.timeout_connect = max(0, int(timeout_connect))
+        self.timeout_request = timeout_request or None
         self.connect_retry_attempts = max(1, int(connect_retry_attempts))
         self.connect_retry_interval_ms = max(0, int(connect_retry_interval_ms))
         self.ping_interval = ping_interval
@@ -103,6 +106,7 @@ class WebOsClient:
         self._muted = None
         self._volume = None
         self._current_channel = None
+        self._subscribing_current_channel = False
         self._channel_info = None
         self._channels = None
         self._apps = {}
@@ -122,7 +126,8 @@ class WebOsClient:
             if volume_step_delay_ms is not None
             else None
         )
-        self.states = (set(states) if isinstance(states, list) else set())
+        self._default_states = states is DEFAULT_STATES
+        self.states = set(states) if isinstance(states, (list, tuple)) else set()
         if calibration_info and isinstance(calibration_info, dict):
             if "lut3d" in calibration_info and calibration_info["lut3d"] in LUT3D_SIZES:
                 self._calibration_info['lut3d'] = LUT3D_SIZES[calibration_info["lut3d"]]
@@ -143,7 +148,7 @@ class WebOsClient:
             if pairing_type in PAIRING_TYPES:
                 self.pairing_type = pairing_type
             else:
-                logger.warning(f"Invalid pairing_type, using default instead.")
+                logger.warning("Invalid pairing_type, using default instead.")
 
     @classmethod
     async def create(cls, *args, **kwargs):
@@ -223,7 +228,7 @@ class WebOsClient:
                         timeout=self.timeout_connect,
                     )
                     break
-                except asyncio.TimeoutError as ex:
+                except asyncio.TimeoutError:
                     if attempt < self.connect_retry_attempts - 1:
                         await asyncio.sleep(self.connect_retry_interval_ms / 1000)
                         logger.debug("Connection attempt: %s", attempt + 2)
@@ -233,8 +238,8 @@ class WebOsClient:
 
             if self.getHelloInfo:
                 # send hello
-                await ws.send(json.dumps({"id": "hello", "type": "hello"}))
-                raw_response = await ws.recv()
+                await ws.send(json.dumps({"id": "hello", "type": "hello", "payload": {}}))
+                raw_response = await asyncio.wait_for(ws.recv(), self.timeout_request)
                 response = json.loads(raw_response)
 
                 if response["type"] == "hello":
@@ -303,14 +308,22 @@ class WebOsClient:
             self.connection = ws
 
             if self.states:
-                selectedStates = self.states
+                selectedStates = self.states.copy()
                 # set static states, possible values: ["system_info", "software_info"]
                 staticStates = selectedStates.intersection(self.STATIC_STATES)
                 if staticStates:
-                    # e.g.: [self._system_info] = await asyncio.gather(self.get_system_info())
                     for stateElem in staticStates:
-                        stateResult = await asyncio.gather(getattr(self, f'get_{stateElem}')())
-                        setattr(self, f'_{stateElem}', (stateResult or [None])[0])
+                        try:
+                            value = await getattr(self, f'get_{stateElem}')()
+                        except PyLGTVCmdError as exc:
+                            # Some TVs allow normal control but deny optional software metadata.
+                            if not (self._default_states and stateElem == "software_info"
+                                    and isinstance(exc.message, dict)
+                                    and exc.message.get("error") == "401 insufficient permissions"):
+                                raise
+                            logger.debug("The TV denied access to optional software information")
+                            value = None
+                        setattr(self, f'_{stateElem}', value)
                         selectedStates.remove(stateElem)
 
                 # subscribe to state updates, avoid partial updates during initial subscription
@@ -357,6 +370,8 @@ class WebOsClient:
             if not res.done():
                 res.set_exception(ex)
         finally:
+            if not res.done():
+                res.cancel()
             for task in self.handler_tasks:
                 if not task.done():
                     task.cancel()
@@ -433,7 +448,14 @@ class WebOsClient:
             while True:
                 msg = await queue.get()
                 payload = msg.get("payload")
-                await callback(payload)
+                try:
+                    await callback(payload)
+                except Exception as exc:
+                    if future is not None and not future.done():
+                        future.set_exception(exc)
+                        return
+                    logger.exception("Failed to handle a subscription update")
+                    continue
                 if future is not None and not future.done():
                     future.set_result(msg)
         except asyncio.CancelledError:
@@ -452,7 +474,10 @@ class WebOsClient:
                     callback = self.callbacks.get(uid)
                     future = self.futures.get(uid)
 
-                    if callback is not None:
+                    if future is not None and not future.done() and msg.get("type") == "error":
+                        # Do not present a rejected initial subscription as a state update.
+                        future.set_result(msg)
+                    elif callback is not None:
                         if uid not in callback_tasks:
                             queue = asyncio.Queue()
                             callback_queues[uid] = queue
@@ -612,7 +637,9 @@ class WebOsClient:
         self._power_state = {"state": payload.get("state", "Unknown")}
 
         if not self.is_on:
-            await self.disconnect()
+            # Teardown waits for this callback. Waiting for teardown here deadlocks.
+            if self.is_connected():
+                self.connect_task.cancel()
         elif self.state_update_callbacks and self.doStateUpdate:
             await self.do_state_update_callbacks()
 
@@ -632,13 +659,20 @@ class WebOsClient:
                 pass
 
         if appId == "com.webos.app.livetv" and self._current_channel is None:
+            await self._subscribe_current_channel()
+
+        if self.state_update_callbacks and self.doStateUpdate:
+            await self.do_state_update_callbacks()
+
+    async def _subscribe_current_channel(self):
+        if not self._subscribing_current_channel:
+            self._subscribing_current_channel = True
             try:
                 await self.subscribe_current_channel(self.set_current_channel_state)
             except PyLGTVCmdException:
                 pass
-
-        if self.state_update_callbacks and self.doStateUpdate:
-            await self.do_state_update_callbacks()
+            finally:
+                self._subscribing_current_channel = False
 
     async def set_muted_state(self, muted):
         """@private"""
@@ -667,6 +701,14 @@ class WebOsClient:
         since that call may fail if channel information is not available
         when it's called.
         @private"""
+        if isinstance(channel, dict) and channel.get("returnValue") is False:
+            # A previous Live TV subscription may close after the app has reopened.
+            self._current_channel = None
+            self._channel_info = None
+            if self._current_appId == "com.webos.app.livetv":
+                await self._subscribe_current_channel()
+            return
+
         self._current_channel = channel
 
         if self._channel_info is None:
@@ -765,24 +807,15 @@ class WebOsClient:
 
         try:
             await self.command(cmd_type, uri, payload, uid)
-        except (asyncio.CancelledError, PyLGTVCmdException):
-            del self.futures[uid]
-            raise
-
-        try:
-            response = await res
-        except asyncio.CancelledError:
-            if uid in self.futures:
-                del self.futures[uid]
-            raise
-
-        del self.futures[uid]
-
-        payload = response.get("payload")
-        if payload is None:
-            raise PyLGTVCmdException(f"Invalid request response {response}")
-
-        returnValue = payload.get("returnValue") or payload.get("subscribed")
+            try:
+                response = await asyncio.wait_for(res, self.timeout_request)
+            except asyncio.TimeoutError as exc:
+                raise asyncio.TimeoutError(
+                    f"No reply from {uri} after {self.timeout_request}s. "
+                    "Check the TV before repeating a command."
+                ) from exc
+        finally:
+            self.futures.pop(uid, None)
 
         if response.get("type") == "error":
             error = response.get("error")
@@ -790,7 +823,11 @@ class WebOsClient:
                 raise PyLGTVServiceNotFoundError(error)
             else:
                 raise PyLGTVCmdError(response)
-        elif returnValue is None:
+        payload = response.get("payload")
+        if not isinstance(payload, dict):
+            raise PyLGTVCmdException(f"Invalid request response {response}")
+        returnValue = payload.get("returnValue", payload.get("subscribed"))
+        if returnValue is None:
             raise PyLGTVCmdException(f"Invalid request response {response}")
         elif not returnValue:
             raise PyLGTVCmdException(f"Request failed with response {response}")
@@ -808,55 +845,50 @@ class WebOsClient:
             return await self.request(
                 uri, payload=payload, cmd_type="subscribe", uid=uid
             )
-        except Exception:
-            del self.callbacks[uid]
+        except (Exception, asyncio.CancelledError):
+            self.callbacks.pop(uid, None)
             raise
 
     async def input_command(self, message):
         """@private"""
         inputws = None
-        try:
-            # open additional connection needed to send button commands
-            # the url is dynamically generated and returned from the ep.INPUT_SOCKET
-            # endpoint on the main connection
-            if self.input_connection is None:
-                sockres = await self.request(ep.INPUT_SOCKET)
-                inputsockpath = sockres.get("socketPath")
-                
-                # Try connecting up to 5 times to mitigate transient timeouts
-                for attempt in range(self.connect_retry_attempts):
-                    try:
-                        inputws = await asyncio.wait_for(
-                            websockets.connect(
-                                inputsockpath,
-                                ping_interval=None,
-                                close_timeout=self.timeout_connect,
-                                ssl=self._ssl_context,
-                            ),
-                            timeout=self.timeout_connect,
-                        )
-                        break
-                    except asyncio.TimeoutError as ex:
-                        if attempt < self.connect_retry_attempts - 1:
-                            await asyncio.sleep(self.connect_retry_interval_ms / 1000)
-                            logger.debug("Connection attempt: %s", attempt + 2)
-                            continue
-                        else:
-                            raise
+        # open additional connection needed to send button commands
+        # the url is dynamically generated and returned from the ep.INPUT_SOCKET
+        # endpoint on the main connection
+        if self.input_connection is None:
+            sockres = await self.request(ep.INPUT_SOCKET)
+            inputsockpath = sockres.get("socketPath")
 
-                if self.ping_interval is not None and self.ping_timeout is not None:
-                    self.handler_tasks.add(asyncio.create_task(self.ping_handler(inputws)))
+            # Retry transient connection timeouts before sending the input.
+            for attempt in range(self.connect_retry_attempts):
+                try:
+                    inputws = await asyncio.wait_for(
+                        websockets.connect(
+                            inputsockpath,
+                            ping_interval=None,
+                            close_timeout=self.timeout_connect,
+                            ssl=self._ssl_context,
+                        ),
+                        timeout=self.timeout_connect,
+                    )
+                    break
+                except asyncio.TimeoutError:
+                    if attempt < self.connect_retry_attempts - 1:
+                        await asyncio.sleep(self.connect_retry_interval_ms / 1000)
+                        logger.debug("Connection attempt: %s", attempt + 2)
+                        continue
+                    else:
+                        raise
 
-                self.input_connection = inputws
+            if self.ping_interval is not None and self.ping_timeout is not None:
+                self.handler_tasks.add(asyncio.create_task(self.ping_handler(inputws)))
 
-            if self.input_connection is None:
-                raise PyLGTVCmdException("Couldn't execute input command.")
+            self.input_connection = inputws
 
-            await self.input_connection.send(message)
+        if self.input_connection is None:
+            raise PyLGTVCmdException("Couldn't execute input command.")
 
-        except Exception as ex:
-            if not self.connect_result.done():
-                self.connect_result.set_exception(ex)
+        await self.input_connection.send(message)
 
     # high level request handling
 
@@ -877,7 +909,7 @@ class WebOsClient:
 
     async def click(self):
         """Send cursor click command."""
-        message = f"type:click\n\n"
+        message = "type:click\n\n"
         await self.input_command(message)
 
     async def scroll(self, dx, dy):
@@ -1216,7 +1248,7 @@ class WebOsClient:
 
     async def send_delete_key(self):
         """Send delete key."""
-        return await self.request(ep.SEND_DELETE)
+        return await self.request(ep.SEND_DELETE, {"count": 1})
 
     # Text entry
     async def insert_text(self, text, replace=False):
@@ -1364,9 +1396,9 @@ class WebOsClient:
 
         return await self.luna_request(ep.LUNA_SET_DEVICE_INFO, params)
 
-    async def set_current_picture_mode(self, pic_mode):
+    async def set_current_picture_mode(self, pic_mode, category="picture"):
         """Set current picture mode. See available settings docs for details."""
-        return await self.set_settings("picture", {"pictureMode": pic_mode})
+        return await self.set_settings(category, {"pictureMode": pic_mode})
 
     async def set_picture_mode(
         self, pic_mode, tv_input, dynamic_range="sdr", stereoscopic="2d", category="picture"
@@ -1415,6 +1447,18 @@ class WebOsClient:
             params["current_app"] = current_app
 
         return await self.luna_request(ep.LUNA_SET_SYSTEM_SETTINGS, params)
+
+    async def set_current_picture_settings(self, settings, category="picture", current_app=None):
+        """Set values for the current picture preset using the original argument order."""
+        return await self.set_settings(category, settings, current_app)
+
+    async def set_other_settings(self, settings):
+        """Compatibility form of set_settings("other", settings)."""
+        return await self.set_settings("other", settings)
+
+    async def set_option_settings(self, settings):
+        """Compatibility form of set_settings("option", settings)."""
+        return await self.set_settings("option", settings)
 
     async def set_settings(self, category, settings, current_app=None):
         """Set settings for a given category. See available settings docs for details.
@@ -1501,7 +1545,7 @@ class WebOsClient:
         """"@private"""
         if not self._calibration_info:
             if self._software_info is None:
-                raise PyLGTVCmdException(f"Software info is not available, -s command line switch is required.")
+                raise PyLGTVCmdException("Software info is not available, -s command line switch is required.")
 
             info = {
                 "lut3d":    None,
@@ -1528,8 +1572,8 @@ class WebOsClient:
         def check_calibration_support(self, property="lut3d", message="3D LUT Upload"):
             """"@private"""
             self.calibration_support_info()
-            if not self._calibration_info[property]:
-                model = self._software_info["model_name"]
+            if not self._calibration_info.get(property):
+                model = (self._software_info or {}).get("model_name", "unknown")
                 raise PyLGTVCmdException(f"{message} not supported by model {model}.")
 
         def validateCalibrationData(self, data, shape, dtype, range=None, count=None):
@@ -1540,7 +1584,7 @@ class WebOsClient:
                 raise ValueError(f"data should have shape {shape} but instead has {data.shape}")
             if data.dtype != dtype:
                 raise TypeError(f"numpy dtype should be {dtype} but is instead {data.dtype}")
-            if isinstance(range, tuple) and len(range) == 2 and ((data >= range[0]).all() != (data <= range[1]).all()):
+            if isinstance(range, tuple) and len(range) == 2 and not ((data >= range[0]).all() and (data <= range[1]).all()):
                 raise ValueError(f"values in data must be between {range[0]} and {range[1]}")
             if isinstance(count, int) and data.size != count:
                 raise ValueError(f"data should have size {count} but instead has {data.size}")
@@ -1550,19 +1594,25 @@ class WebOsClient:
             if command not in [cal.GET_GAMMA_2_2_TRANSFORM, cal.GET_GAMMA_0_45_TRANSFORM, cal.GET_3BY3_GAMUT_DATA, cal.GET_HDR_3BY3_GAMUT_DATA, cal.GET_1D_LUT, cal.GET_3D_LUT]:
                 raise PyLGTVCmdException(f"Invalid Get Calibration command {command}.")
             if filename and filename.split(".")[-1].lower() not in ["1dlut", "matrix", "3dlut"]:
-                raise PyLGTVCmdException(f"Invalid Get Calibration file extension, must be: 1dlut or matrix or 3dlut.")
+                raise PyLGTVCmdException("Invalid Get Calibration file extension, must be: 1dlut or matrix or 3dlut.")
 
             response = await self.request(ep.GET_CALIBRATION, {"command": command})
 
             encodedData = response.get("data")
             dataCount = response.get("dataCount")
             dataType = response.get("dataType")
-            type = [k for k, v in CALIBRATION_TYPE_MAP.items() if v == dataType]
+            dtype_name = next((k for k, v in CALIBRATION_TYPE_MAP.items() if v == dataType), None)
 
-            if not encodedData or not dataCount or not dataType or not type:
-                raise PyLGTVCmdException(f"Invalid response {response}.")
+            if not encodedData or not dataCount or not dtype_name:
+                raise PyLGTVCmdException("Invalid calibration response metadata.")
 
-            npType = getattr(np, type[0])
+            npType = getattr(np, dtype_name)
+            if command == cal.GET_3D_LUT and shape is None:
+                sizes = {3 * size ** 3: size for size in LUT3D_SIZES.values()}
+                if npType is not np.uint16 or type(dataCount) is not int or dataCount not in sizes:
+                    raise ValueError("Invalid 3D LUT type or element count")
+                size = sizes[dataCount]
+                shape = (size, size, size, 3)
             data_bytes = base64.b64decode(encodedData.encode())
             deserialized_bytes = np.frombuffer(data_bytes, dtype=npType)
             data = np.reshape(deserialized_bytes, shape)
@@ -1600,6 +1650,8 @@ class WebOsClient:
 
         async def get_3d_lut(self, filename=""):
             """Get 3D LUT."""
+            if self._software_info is None and not self._calibration_info:
+                return await self.get_calibration_data(cal.GET_3D_LUT, None, filename)
             self.check_calibration_support("lut3d", "3D LUT Upload")
             lut3d_size = self._calibration_info["lut3d"]
             lut3d_shape = (lut3d_size, lut3d_size, lut3d_size, 3)
@@ -2053,9 +2105,9 @@ class WebOsClient:
         async def convert_1dlut_to_cal(self, in_file, out_file):
             """Converts 1DLUT file to ArgyllCMS cal file."""
             if not in_file or in_file.split(".")[-1].lower() not in ["1dlut"]:
-                raise PyLGTVCmdException(f"Invalid 1DLUT file extension, must be: 1dlut.")
+                raise PyLGTVCmdException("Invalid 1DLUT file extension, must be: 1dlut.")
             if not out_file or out_file.split(".")[-1].lower() not in ["cal"]:
-                raise PyLGTVCmdException(f"Invalid cal file extension, must be: cal.")
+                raise PyLGTVCmdException("Invalid cal file extension, must be: cal.")
 
             content = await asyncio.get_running_loop().run_in_executor(
                 None,
@@ -2074,9 +2126,9 @@ class WebOsClient:
         async def convert_cal_to_1dlut(self, in_file, out_file):
             """Converts ArgyllCMS cal file to 1DLUT file."""
             if not in_file or in_file.split(".")[-1].lower() not in ["cal"]:
-                raise PyLGTVCmdException(f"Invalid cal file extension, must be: cal.")
+                raise PyLGTVCmdException("Invalid cal file extension, must be: cal.")
             if not out_file or out_file.split(".")[-1].lower() not in ["1dlut"]:
-                raise PyLGTVCmdException(f"Invalid 1DLUT file extension, must be: 1dlut.")
+                raise PyLGTVCmdException("Invalid 1DLUT file extension, must be: 1dlut.")
 
             lut = await asyncio.get_running_loop().run_in_executor(
                 None,

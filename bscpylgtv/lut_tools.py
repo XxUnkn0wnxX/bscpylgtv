@@ -193,7 +193,7 @@ if np:
 
         if not isinstance(lut, np.ndarray) or lut.shape != shape:
             raise ValueError(f"3by3 Gamut should have shape {shape} but instead has {lut.shape}")
-        if ((lut >= range[0]).all() != (lut <= range[1]).all()):
+        if not ((lut >= range[0]).all() and (lut <= range[1]).all()):
             raise ValueError(f"values in 3by3 Gamut must be between {range[0]} and {range[1]}")
 
         return lut
@@ -208,7 +208,7 @@ if np:
 
         if not isinstance(lut, np.ndarray) or lut.shape != shape:
             raise ValueError(f"1D LUT should have shape {shape} but instead has {lut.shape}")
-        if ((lut >= range[0]).all() != (lut <= range[1]).all()):
+        if not ((lut >= range[0]).all() and (lut <= range[1]).all()):
             raise ValueError(f"values in 1D LUT must be between {range[0]} and {range[1]}")
 
         return lut
@@ -223,7 +223,7 @@ if np:
 
         if not isinstance(lut, np.ndarray) or lut.shape != shape:
             raise ValueError(f"3D LUT should have shape {shape} but instead has {lut.shape}")
-        if ((lut >= range[0]).all() != (lut <= range[1]).all()):
+        if not ((lut >= range[0]).all() and (lut <= range[1]).all()):
             raise ValueError(f"values in 3D LUT must be between {range[0]} and {range[1]}")
 
         return lut
@@ -412,7 +412,7 @@ BEGIN_DATA
             content += f"""{point} {r:.6f} {g:.6f} {b:.6f}
 """
 
-        content += f"""END_DATA
+        content += """END_DATA
 """
 
         return content

@@ -1,7 +1,9 @@
 import argparse
 import asyncio
+import inspect
 import json
 import logging
+import math
 
 from ._version import __version__
 from bscpylgtv import WebOsClient
@@ -15,12 +17,23 @@ async def list_keys(path_key_file):
     for key, value in keys.items():
         print(key, value)
 
-async def runloop(args):
-    """Execute a series of LG webOS commands provided via the command-line parser."""
-    # parse multiple commands with parameters separated by ","
+
+def command_help():
+    """List installed user commands without connecting to a TV or reading a key."""
+    for name, method in inspect.getmembers(WebOsClient, inspect.iscoroutinefunction):
+        if name.startswith(("_", "subscribe_")) or "@private" in (method.__doc__ or ""):
+            continue
+        if name in {"create", "connect", "disconnect", "get_storage", "register_state_update_callback"}:
+            continue
+        sig = inspect.signature(method)
+        yield name + str(sig.replace(parameters=list(sig.parameters.values())[1:]))
+
+
+def parse_commands(arguments):
+    """Check the entire batch before the first command can change the TV."""
     commands = []
     current = []
-    for arg in args.commands:
+    for arg in arguments:
         if arg == ",":
             if current:
                 commands.append(current)
@@ -29,15 +42,32 @@ async def runloop(args):
             current.append(arg)
     if current:
         commands.append(current)
-    
+    if not commands:
+        raise ValueError("Expected at least one command")
+    for name, *values in commands:
+        method = getattr(WebOsClient, name, None) if isinstance(name, str) else None
+        if not inspect.iscoroutinefunction(method):
+            raise ValueError(f"Unknown command {name!r}. Use --list-commands to see installed commands.")
+        try:
+            bound = inspect.signature(method).bind(None, *values)
+        except TypeError as exc:
+            raise ValueError(f"{name}: {exc}. Use --list-commands to check arguments.") from exc
+        if "settings" in bound.arguments and not isinstance(bound.arguments["settings"], dict):
+            raise ValueError(f"{name} expects a JSON object for settings. Check the quoting.")
+    return commands
+
+
+async def runloop(args):
+    """Execute a validated batch and release the connection on failure."""
     client = await WebOsClient.create(
         ip=args.host,
         timeout_connect=args.timeout_connect,
+        timeout_request=args.timeout_request,
         connect_retry_attempts=args.connect_retry_attempts,
         connect_retry_interval_ms=args.connect_retry_interval_ms,
         ping_interval=None,
         volume_step_delay_ms=args.volume_step_delay_ms,
-        get_hello_info=args.get_hello_info,
+        get_hello_info=args.get_hello_info or any(cmd[0] == "get_hello_info" for cmd in args.commands),
         without_ssl=args.without_ssl,
         states=args.states,
         calibration_info=args.calibration_info,
@@ -46,12 +76,12 @@ async def runloop(args):
         manifest_file_path=args.manifest_file_path,
         pairing_type=args.pairing_type
     )
-    await client.connect()
-    for cmd in commands:
-        cmd_name = cmd[0]
-        cmd_args = cmd[1:]
-        print(await getattr(client, cmd_name)(*cmd_args))
-    await client.disconnect()
+    try:
+        await client.connect()
+        for name, *values in args.commands:
+            print(await getattr(client, name)(*values))
+    finally:
+        await client.disconnect()
 
 
 def convert_arg(arg):
@@ -84,6 +114,10 @@ def bscpylgtvcommand():
         version=f'%(prog)s {__version__}'
     )
     parser.add_argument(
+        "--list-commands", action="store_true",
+        help="list installed TV commands and arguments without connecting",
+    )
+    parser.add_argument(
         "--log",
         dest="log",
         default="WARNING",
@@ -106,7 +140,9 @@ def bscpylgtvcommand():
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     logging.getLogger("bscpylgtv").setLevel(log_level)
 
-    if argsL.list_client_keys:
+    if argsL.list_commands:
+        print("\n".join(command_help()))
+    elif argsL.list_client_keys:
         asyncio.run(list_keys(argsL.path_key_file))
     else:
         parser = argparse.ArgumentParser(add_help=False)
@@ -153,6 +189,10 @@ def bscpylgtvcommand():
             help="optional setting the connection timout in seconds"
         )
         parser.add_argument(
+            "--timeout_request", type=float, default=30,
+            help="seconds to wait for each TV reply (default 30, 0 disables the limit)"
+        )
+        parser.add_argument(
             "--connect_retry_attempts",
             dest="connect_retry_attempts",
             type=int,
@@ -183,5 +223,10 @@ def bscpylgtvcommand():
         )
 
         args = parser.parse_args(remainder, namespace=argsL)
-
+        if not math.isfinite(args.timeout_request) or args.timeout_request < 0:
+            parser.error("--timeout_request must be non-negative")
+        try:
+            args.commands = parse_commands(args.commands)
+        except ValueError as exc:
+            parser.error(str(exc))
         asyncio.run(runloop(args))

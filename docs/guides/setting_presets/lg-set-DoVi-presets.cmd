@@ -7,7 +7,7 @@ REM Config all DoVi presets to be the same:
 REM     - dolbyHdrVivid, dolbyHdrStandard: apply the DoVi 2 point Low WB hack along with 22pt adjustment
 REM     - dolbyHdrGame, dolbyHdrCinemaBright, dolbyHdrCinema: upload the same 1D LUT (RGB only calibration)
 
-%mcmdf% print "### dolbyHdrVivid ###" , ^
+%mcmd% print "### dolbyHdrVivid ###" , ^
 set_system_picture_mode dolbyHdrVivid , ^
 sleep 3 , ^
 set_settings picture "{\"backlight\": \"100\", \"contrast\": \"100\", \"brightness\": \"50\", \"dynamicContrast\": \"off\", \"peakBrightness\": \"high\", \"gamma\": \"medium\", \"motionEyeCare\": \"off\", \"color\": \"50\", \"tint\": \"0\", \"colorGamut\": \"native\", \"dynamicColor\": \"off\", \"colorTemperature\": \"-50\", \"sharpness\": \"0\", \"superResolution\": \"off\", \"noiseReduction\": \"off\", \"mpegNoiseReduction\": \"off\", \"smoothGradation\": \"off\", \"realCinema\": \"on\", \"dolbyPrecisionDetail\": \"off\", \"whiteBalanceMethod\": \"22\", \"whiteBalanceRed\": [2,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], \"whiteBalanceGreen\": [2,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], \"whiteBalanceBlue\": [2,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0], \"whiteBalancePoint\": \"low\", \"whiteBalanceRedOffset\": \"-2\", \"whiteBalanceGreenOffset\": \"-2\", \"whiteBalanceBlueOffset\": \"-2\", \"whiteBalanceRedGain\": \"0\", \"whiteBalanceGreenGain\": \"0\", \"whiteBalanceBlueGain\": \"0\", \"whiteBalanceIre\": \"10\"}" , ^
